@@ -1,0 +1,98 @@
+\documentclass{article}
+
+\usepackage[preprint]{neurips_2023}
+
+\title{Report Name}
+
+\author{Team Member Names}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+    Abstract of the report
+\end{abstract}
+
+\section{Introduction}
+
+Motivation and challenges of the problems of interest, along with a brief introduction to your contributions.
+
+\section{Related Works}
+
+Introduction to existing works that address the problems of interest.
+
+\section{Method}
+
+Introduction to your proposed methods.
+
+\section{Experiments}
+
+Details of the experiments, including experiment settings, results and observations.
+
+\subsection{Early retrieval plateau in the momentum memory bank}
+\label{sec:momentum-plateau}
+
+In the 60-epoch run with momentum \(m=0.98\), the highest COCO
+bidirectional mean Recall@1 was \(8.87\%\) at epoch 14. Mean Recall@1
+averaged \(8.14\%\) over epochs 11--15 and \(8.13\%\) over epochs 46--50,
+even as the mean training loss fell from \(0.592\) to \(0.112\) across
+those windows. The saved epoch-14 checkpoint reached \(21.46\%\) zero-shot
+ImageNet top-1 accuracy, compared with \(21.59\%\) at epoch 60. Continued
+optimization of the bank-based training objective therefore yielded
+little change in held-out performance. The 30- and 60-epoch runs used
+separately sized cosine schedules, so their final scores also reflect
+different learning-rate trajectories.
+
+One possible explanation is inconsistent negative embeddings.
+Our bank stores one key per training row and refreshes it only when that
+row is sampled. The positive keys come from the current minibatch, while
+negative keys can be hundreds of optimizer steps old (\(781\) steps per
+epoch). At \(m=0.98\), the weight of a contribution to the momentum
+encoder halves in about \(34\) steps. The EMA smooths the encoder
+updates, but an existing key retains its original embedding until it is
+replaced. Original MoCo uses a first-in, first-out queue to bound how
+long keys remain in the dictionary \citep{he2020moco}. We did not log
+key age or measure embedding drift, so the contribution of stale keys
+remains uncertain.
+
+The one-positive target provides a second explanation. After applying
+the training caption preprocessing, \(10{,}447\) of \(100{,}000\)
+training rows share an exact caption with at least one other row.
+For those image queries the full-bank softmax treats every other copy
+of the caption as a negative, even though the text input is identical.
+The count establishes that these conflicting targets exist, but leaves
+their effect on validation recall unresolved.
+
+A follow-up would first compare a recent FIFO queue with a uniformly
+sampled subset of the full bank at the same number of negatives,
+holding momentum, temperature, and learning-rate schedule fixed.
+For example, a queue of \(8{,}192\) keys with minibatches of \(128\)
+keeps roughly \(64\) steps of history. Logging the cosine similarity
+between stored keys and freshly encoded versions of the same inputs
+by key age would test the drift hypothesis directly. A second ablation
+could mask duplicate captions in the image-to-text loss or assign
+positive mass to equivalent captions. ALBEF provides a related
+image--text approach that combines recent momentum queues with soft
+targets for plausible alternative matches \citep{li2021albef}.
+These changes are proposals for future work.
+
+\section{Conclusion}
+
+Summary of the report.
+
+\begin{thebibliography}{9}
+
+\bibitem[He et~al.(2020)]{he2020moco}
+Kaiming He, Haoqi Fan, Yuxin Wu, Saining Xie, and Ross Girshick.
+\newblock Momentum contrast for unsupervised visual representation learning.
+\newblock In \emph{Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition}, 2020.
+
+\bibitem[Li et~al.(2021)]{li2021albef}
+Junnan Li, Ramprasaath R. Selvaraju, Akhilesh Deepak Gotmare, Shafiq Joty, Caiming Xiong, and Steven C. H. Hoi.
+\newblock Align before fuse: Vision and language representation learning with momentum distillation.
+\newblock In \emph{Advances in Neural Information Processing Systems}, 2021.
+
+\end{thebibliography}
+
+\end{document}

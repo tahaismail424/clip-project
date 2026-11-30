@@ -1,0 +1,1764 @@
+
+● AdamW timed out at 15:23. It hit its 22-hour limit while partway through step
+  92 of 120. The slow filesystem cost it about 8 hours. You're right that
+  /scratch is fixed: from step 85 on, steps were back to the normal ~9 minutes
+  (pass 1 about 140 s, pass 2 about 390 s, down from 3,959 s and 3,005 s at step
+  84).
+
+  L-BFGS is learning well now, but it will time out too. It has completed 7 of 8
+  outer steps, with about 39 minutes left of its 24-hour limit. Step 8 takes 2+
+  hours, so it won't finish.
+
+  Where they ended
+
+  AdamW (stopped after step 91):
+
+  ┌────────────┬───────┬───────┬───────┬───────┐
+  │    Step    │  69   │  79   │  84   │  89   │
+  ├────────────┼───────┼───────┼───────┼───────┤
+  │ Val r_mean │ 15.15 │ 16.14 │ 16.46 │ 16.62 │
+  ├────────────┼───────┼───────┼───────┼───────┤
+  │ Loss       │ 7.22  │ 6.83  │ 6.67  │ 6.52  │
+  └────────────┴───────┴───────┴───────┴───────┘
+
+  It's still improving, but slowly now: the LR has decayed to about 3.4e-5 on
+  the cosine schedule. checkpoint_best.pth is from step 89 and includes the full
+  optimizer and scheduler state, so it can be resumed exactly. It would need
+  about 30 more steps (≈4.5 hours) to finish the planned 120.
+
+  L-BFGS (7 of 8 outer steps): it's improving faster with each step now.
+
+  ┌─────────────────────────┬───────┬───────┬───────┬──────┬──────┐
+  │       Outer step        │   3   │   4   │   5   │  6   │  7   │
+  ├─────────────────────────┼───────┼───────┼───────┼──────┼──────┤
+  │ Contrastive loss at end │ 11.26 │ 10.74 │ 10.12 │ 9.53 │ 9.05 │
+  ├─────────────────────────┼───────┼───────┼───────┼──────┼──────┤
+  │ Val r_mean              │ 0.19  │ 0.70  │ 2.17  │ 5.31 │ 8.30 │
+  └─────────────────────────┴───────┴───────┴───────┴──────┴──────┘
+
+  Validation went up by 3 points per outer step in the last two steps. That's a
+  clear upward trend, and it doesn't look close to leveling off.
+  checkpoint_7.pth is saved, but only model weights, since the L-BFGS history
+  was never stored.
+
+  Comparing by cost (full-dataset passes): after about 79 passes, L-BFGS is at
+  8.3 and AdamW was at 16.1 (step 79). So AdamW is still ahead for the same
+  number of passes. But L-BFGS spent its first ~35 passes getting past the
+  uniform point, and its recent gains per pass are larger. Whether it catches up
+  is the interesting question.
+
+  Next steps
+
+  Both runs stopped early because of the filesystem problem, so I'd resume both:
+  - AdamW: resume exactly from checkpoint_best.pth (step 89) for the remaining
+    30 steps, about 4.5 hours.
+  - L-BFGS: resume from checkpoint_7.pth with a new optimizer. Since it's still
+    improving quickly, consider giving it more than the 1 remaining step, e.g.
+    4–5 more (about 9–11 hours), with the restart marked in the plots. It will
+    lose about one outer step's worth of progress while it rebuilds its
+    curvature history.
+
+  That needs the resume support from my last message (--resume, plus
+  checkpoint_last.pth with full optimizer state), and copying the data to local
+  disk is cheap insurance. You haven't said yet whether you want to write it or
+  have me do it. Should I implement it, test it on a small subset, and then
+  submit both resumes? And how many more outer steps for L-BFGS: just 1 to reach
+  the planned 8, or more?
+
+❯ L okay, how did lbfgs and adamw do compared to traditiional CLIP and sogCLR
+  (wherever they got), and had either looked like they had converged or could
+  we expect siginficant improvement from training longer?
+  ⎿  Read ../../../../../../../home/tahaismail424/.claude/projects/-scratch-user
+     -tahaismail424-coursework-cs633-clip-project/memory/global-anchor-runs.md
+     (19 lines)
+  ⎿  Referenced file bimodal_exps/clip.py
+  ⎿  Read ga.slurm (36 lines)
+  ⎿  Read ../../../../../../../tmp/claude-31580/-scratch-user-tahaismail424-cour
+     sework-cs633-clip-project/df398c70-f32c-4c41-b0c7-ed0149906cbb/scratchpad/g
+     radcheck.py (89 lines)
+  ⎿  Read
+     ../../../../../../../home/tahaismail424/.claude/projects/-scratch-user-taha
+     ismail424-coursework-cs633-clip-project/memory/homework-user-implements.md
+     (15 lines)
+
+● Compacted using a summary written while you were away · turn off with
+  "idleCompaction": false in settings.json
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Short version: both full-batch runs end well below CLIP (25.73) and SogCLR
+  (27.57) on COCO val r_mean. AdamW reached 16.62 and L-BFGS reached 8.30.
+  Neither has converged: AdamW is levelling off mainly because its learning rate
+  is decaying, and L-BFGS is still improving with each step.
+
+  L-BFGS also timed out at 17:23 without finishing step 8, so 8.30 from step 7
+  is its final number.
+
+  Results vs. the baselines (COCO val r_mean)
+
+  ┌────────────────────┬───────────┬───────────┬────────────┬──────────────┐
+  │ Full passes over   │   CLIP    │  SogCLR   │  GA-AdamW  │  GA-L-BFGS   │
+  │      the data      │           │           │            │              │
+  ├────────────────────┼───────────┼───────────┼────────────┼──────────────┤
+  │ 1                  │ 17.6      │ 17.8      │ –          │ –            │
+  ├────────────────────┼───────────┼───────────┼────────────┼──────────────┤
+  │ ~10                │ 23.2      │ 25.4      │ 0.5        │ 0.17 (pass   │
+  │                    │           │           │            │ 12)          │
+  ├────────────────────┼───────────┼───────────┼────────────┼──────────────┤
+  │ 30                 │ 25.73     │ 27.57     │ 4.1        │ 0.19 (pass   │
+  │                    │ (end)     │ (end)     │            │ 35)          │
+  ├────────────────────┼───────────┼───────────┼────────────┼──────────────┤
+  │ 57                 │ –         │ –         │ ~12.9      │ 2.2          │
+  ├────────────────────┼───────────┼───────────┼────────────┼──────────────┤
+  │ 79–80              │ –         │ –         │ 16.1       │ 8.30 (end)   │
+  ├────────────────────┼───────────┼───────────┼────────────┼──────────────┤
+  │ 90                 │ –         │ –         │ 16.62      │ –            │
+  │                    │           │           │ (best)     │              │
+  └────────────────────┴───────────┴───────────┴────────────┴──────────────┘
+
+  The minibatch baselines get further after one pass than full-batch AdamW does
+  after 90. That's the expected trade-off: an epoch of minibatch training makes
+  about 780 parameter updates, while a full-batch run makes 1 update per pass
+  (L-BFGS about 1 per 11 passes). Wall-clock cost is worse too: a baseline run
+  took about 1h50m, while each GA run used about 22–24 GPU-hours, even allowing
+  for the slow filesystem.
+
+  Don't compare the training loss values directly. The GA loss is a 100k-way
+  softmax, so a model that hasn't learned anything scores log N ≈ 11.5. The
+  baseline loss is per minibatch, so its loss of 0.04 is on a different scale.
+
+  Has either converged?
+
+  AdamW: no, but extra steps on the current schedule won't help much.
+  - Val gain per 5 steps: +1.45 → +0.31 → +0.67 → +0.32 → +0.32 → +0.16.
+  - Train loss is still falling steadily, about 0.15 per 5 steps (6.83 → 6.67 →
+    6.52), so the optimizer is not stuck.
+  - The slowdown in validation is mostly the cosine schedule: the LR is down to
+    about 3.4e-5 and heading to zero.
+  - Finishing the remaining ~29 steps would probably add only about 0.3–0.6,
+    ending around 17.
+  - A longer schedule, or restarting at a higher constant LR, would keep
+    improving. But at roughly 0.1–0.3 points per step, closing the gap to 25
+    would take hundreds more steps (100+ GPU-hours). That isn't realistic within
+    the budget.
+
+  L-BFGS: clearly not converged. Val went 0.7 → 2.2 → 5.3 → 8.3 over the last
+  four steps and is still rising. I need to correct something I said earlier,
+  though. At the same val level, AdamW was improving faster per pass: going from
+  5.7 to 7.5 it gained about 0.35 per pass, versus about 0.27 per pass for
+  L-BFGS. L-BFGS mostly looks fast now because it's in the steep part of the
+  curve that AdamW went through around passes 30–45. About 4–5 more outer steps
+  (≈10 hours) would likely take it into the low-to-mid teens. I'd expect it to
+  follow AdamW's path, not overtake it.
+
+  Why both stay below the baselines (worth putting in the write-up)
+
+  1. Far fewer updates. For the same compute you get about 90 parameter updates,
+     compared with about 23k for the baseline.
+  2. No data augmentation. The GA path uses a deterministic Resize→ToTensor
+     transform so the cached embeddings stay consistent. The baselines use
+     random crops, flips and other augmentation, which help generalization.
+  3. No minibatch noise. That noise acts as implicit regularization for the
+     baselines, and full-batch training gives it up. The baselines may also have
+     been running out of data: CLIP's train loss is 0.04 and its val had
+     flattened at 25.7.
+
+  The fair conclusion is that exact full-dataset contrastive gradients are
+  computable (your gradient check matched plain autograd to 3.6e-6) and they do
+  train the model. But at this scale, minibatch CLIP and SogCLR are far more
+  efficient for a given amount of compute.
+
+  I'd only resume AdamW if you want a finished 120-step curve for the report. If
+  you want to show L-BFGS's trend, resuming it for 3–5 more steps is the better
+  use of compute. I haven't added resume support yet. I'm still waiting on you
+  to say whether I should add it or you'd rather write it yourself. Separately,
+  the ImageNet zero-shot eval for the baselines (sbatch eval_zs.slurm) hasn't
+  been run yet. Want me to submit it, and add the two GA best checkpoints?
+
+❯ dang... yeah idk if these are worth resuming as is, i think we've learned
+  that they update far too infrequently to be worth the large overhead from
+  gradient caching
+
+  is there a way to go about this with more frequent updates or more impactful
+  updates whilst holding onto the gradient caching? the problem is that every
+  time we update the weights we have to re-encode all the samples to calculate
+  teh loss again, so maybe doing the full dataset is just not feasible..... idk
+
+● You've identified the real bottleneck. An exact full-dataset gradient costs a
+  full forward and backward pass over all 100k samples, so you get at most one
+  update per pass no matter how cleverly you cache. To update more often, you
+  have to give up some exactness. There are two ways to do that, and both keep
+  your caching code.
+
+  Option 1: Cached global negative bank with minibatch updates (recommended)
+
+  Keep pass 1 (the no-grad embedding cache of all 100k samples) as a memory
+  bank, but update the weights after every minibatch:
+
+  1. Encode one minibatch normally, with gradients. These embeddings are
+     "fresh".
+  2. Compute the contrastive loss of the fresh embeddings against all 100k
+     cached embeddings. Treat the cached ones as constants, so gradients only
+     flow through the minibatch.
+  3. Take an optimizer step, then overwrite those minibatch's rows in the bank
+     with their new embeddings.
+  4. Every so often (each epoch, or every quarter epoch), re-encode the whole
+     bank. That's only pass 1, about 135 s on an A10.
+
+  You can recover more of the full-loss gradient for the minibatch. The fresh
+  embeddings appear in two places in the full N×N loss. Their own rows are the
+  minibatch as anchors against all 100k negatives. Their columns are the
+  minibatch acting as negatives for every other anchor. Both are just a B×N
+  similarity matrix against the bank (128×100k is a cheap matmul), so you can
+  backprop through both. That gives you "the full-dataset loss, with everything
+  outside the minibatch frozen at its cached value." This is also where your
+  blocked anchor-loss code carries over.
+
+  What this gets you:
+  - About 1,500 updates per epoch instead of 1. The cost per epoch is close to a
+    normal CLIP epoch plus the periodic refresh.
+  - Every update still sees all 100k samples as negatives. That keeps the core
+    idea of your method.
+  - You can turn data augmentation back on. Exactness is already gone, so the
+    cache no longer needs a deterministic transform. That removes one of the
+    three handicaps from last time.
+
+  The cost is staleness: bank entries were computed with older weights. The
+  usual fixes are a modest learning rate, more frequent refreshes, or a momentum
+  (EMA) encoder that produces the bank embeddings, as in MoCo. This is the
+  classic memory-bank approach (Wu et al. 2018, then MoCo). It also connects
+  directly to SogCLR. SogCLR approximates the same global objective with
+  per-sample moving-average estimates of each anchor's normalizer; you would
+  compute that normalizer explicitly from the cached embeddings. Comparing the
+  two would make a strong analysis section.
+
+  Option 2: Large-batch GradCache (smallest code change)
+
+  This is what GradCache was originally built for. Keep the exact two-pass
+  computation, but over chunks of B = 4k–16k samples instead of all 100k. That
+  gives about 6–25 exact large-batch updates per pass. Your global_anchor_step
+  already takes a data loader, so this is mostly a matter of handing it one
+  chunk's loader at a time.
+
+  It's clean and exact for each batch, but it's still only tens of updates per
+  pass versus about 780 per epoch for the baseline. It's useful as an ablation
+  (r_mean vs batch size: 512 → 4k → 16k → 100k), but I wouldn't expect it to
+  beat the baselines.
+
+  Probably not worth it: SVRG-style variance reduction
+
+  You could use the full cached gradient as a periodic snapshot μ̃ and take cheap
+  corrected minibatch steps in between: g = ∇L_B(w) − ∇L_B(w̃) + μ̃. It sounds
+  like the perfect use of your full-gradient code. In practice it:
+  - doubles the cost of each minibatch step;
+  - breaks under data augmentation;
+  - is known to give little benefit for deep networks (Defazio & Bottou, 2019).
+
+  My suggestion
+
+  Make Option 1 the main method (global cached negatives, minibatch updates,
+  periodic refresh). Run Option 2 as a cheap batch-size ablation that reuses
+  your existing step. Your full-batch AdamW and L-BFGS runs become the "exact
+  but impractical" endpoint. Plotted against full passes, that gives a clear
+  story from exact to stochastic with CLIP and SogCLR as reference points.
+
+  The method code is yours to write. I'm happy to review it, sanity-check the
+  gradient math for the "rows plus columns" loss, and handle the slurm, logging
+  and eval side. The ImageNet zero-shot eval for the baselines also still hasn't
+  been run.
+
+❯ oh cool!!! I like the idea of Option 1! we just update the embeddings we just
+  passed through in the optimizer step - that way we still learn from all but
+  can update more frequently, but as you said ahve the problem of staless,
+
+  can you plz help me understand psecifically what updates would need to be
+  made to the code to support option 1, and im assuming if we do this LBFGS is
+  out and we can just focus on making this owrk w/ AdamW
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● Yes, drop L-BFGS for this. It relies on consistent, deterministic gradients to
+  build its curvature estimates and to run its line search, and noisy minibatch
+  gradients break both. AdamW is the right choice.
+
+  Below is a map of what changes in clip.py
+  (csce689_iSogCLR/bimodal_exps/clip.py) and losses.py
+  (csce689_iSogCLR/bimodal_exps/models/losses.py). I've described what each
+  piece must do rather than writing it, since it's your method code.
+
+  The math (version 1: anchor rows only)
+
+  - Bank: I_bank and T_bank, each N×256, with no gradients. They are indexed by
+    dataset row.
+  - Each step: take a minibatch with rows r (size B) and encode it fresh with
+    gradients, giving i_b and t_b.
+  - Splice: make a copy of each bank with rows r replaced by the fresh
+    embeddings. Call these I* and T*.
+  - Loss: use only the B batch items as anchors, compared against all N entries:
+    - image→text: CE(i_b @ T*.T / τ, target = r)
+    - text→image: CE(t_b @ I*.T / τ, target = r)
+    - The loss is the average of the two.
+
+  Gradients flow into the fresh embeddings in two ways: through them as anchors,
+  and through their copies inside T*/I*, which act as positives and as in-batch
+  negatives. The other N−B rows are constants. The logits are only B×N (64 ×
+  100k ≈ 25 MB), so the extra cost over a normal CLIP step is small.
+
+  Code changes, in order
+
+  1. A new loss in losses.py (next to sampled_anchor_clip_loss at line 719). It
+  takes (img_fresh, txt_fresh, rows, img_bank, txt_bank, temperature) and does
+  the splice plus the symmetric cross-entropy. The one thing to get right is
+  that the splice must be out-of-place, so autograd can trace back to the fresh
+  embeddings while the bank stays untouched:
+
+  T_star = txt_bank.index_copy(0, rows, txt_fresh)   # new tensor; grad flows to
+  txt_fresh only
+
+  An in-place write like txt_bank[rows] = txt_fresh breaks this: it puts the
+  bank into the autograd graph and modifies the real bank.
+
+  2. Build and refresh the bank. This is pass 1 of global_anchor_step
+  (clip.py:79-99 (csce689_iSogCLR/bimodal_exps/clip.py#L79-L99)) moved into its
+  own function, build_bank(model, refresh_loader), with two changes:
+  - Run it under model.eval() and torch.no_grad().
+  - Store each embedding by its dataset index, not by the order the loader
+    returns them: bank[rows] = feat. That way it doesn't matter which loader
+    produced them.
+
+  3. Which index to use. The dataset returns (image, caption, img_ids[image_id],
+  index) (caption_dataset.py:49
+  (csce689_iSogCLR/bimodal_exps/dataset/caption_dataset.py#L49)). In your loops
+  the third value is called idx and the fourth text_idx. Use text_idx. It's the
+  row in the annotation list, so it runs from 0 to N−1, and it stays correct
+  under your Subset(range(...)) with --train_frac. The third value is an image
+  id, which isn't guaranteed to be a contiguous row number.
+
+  4. The training loop. Copy train() (clip.py:158
+  (csce689_iSogCLR/bimodal_exps/clip.py#L158)) into a new bank_train_epoch
+  rather than starting from global_anchor_step. You want its structure:
+  per-minibatch zero_grad → loss → backward → optimizer.step(), the warmup
+  scheduler step, and the temperature-net LR line. Inside it:
+  - Use model.train() for the fresh forward pass. Exact consistency no longer
+    matters.
+  - Call model.encode_image and model.encode_text directly instead of
+    model(...), because you need the raw features to pass to your bank loss.
+  - After the step, write the fresh embeddings back: bank[rows] = feat.detach().
+    They were computed with the pre-step weights, so they're one step stale,
+    which is fine.
+  - Every --bank_refresh_steps steps (start with about one per epoch), call
+    build_bank again.
+
+  5. Changes in main():
+  - Training loader (clip.py:497 (csce689_iSogCLR/bimodal_exps/clip.py#L497),
+    533-536 (csce689_iSogCLR/bimodal_exps/clip.py#L533-L536)): go back to the
+    normal augmented dataset and the shuffled, drop_last=True loader. This
+    undoes one of last run's handicaps.
+  - Refresh loader: add a second, deterministic, unshuffled loader for
+    build_bank. It reuses create_train_dataset(..., deterministic=True) and
+    global_anchor=True, which you already have.
+  - Training branch (around clip.py:645
+    (csce689_iSogCLR/bimodal_exps/clip.py#L645)): add a third branch under a new
+    flag such as --bank-anchor. Build the bank once before epoch 0, then call
+    bank_train_epoch.
+  - Leave the existing global-anchor and L-BFGS paths in place. They're your
+    "exact" results and you might need to rerun them.
+  - The optimizer and scheduler stay the same as the baseline: create_optimizer
+    / create_scheduler, with the scheduler stepped per epoch. Start from the
+    baseline CLIP hyperparameters (lr 2e-4, batch 128, 30 epochs) so the
+    comparison is fair.
+
+  Staleness: what to log and what to adjust
+
+  - Log the drift at each refresh: before overwriting, compute the mean cosine
+    similarity between each old bank row and its new value, separately for
+    images and text. Values near 1 mean staleness is harmless. Low values
+    (especially early on, when the weights change fast) mean you should refresh
+    more often.
+  - Settings to adjust, cheapest first:
+    a. Refresh frequency. A full refresh costs about 2 min on an A10, compared
+       with about 4 min for a training epoch.
+    b. Learning rate.
+    c. A momentum (EMA) encoder, as in MoCo. A slowly updated copy of the model
+       produces the bank embeddings, so the bank drifts smoothly. It's a good
+       extension if drift turns out to be large.
+
+  A correctness test to write first
+
+  If you refresh the bank every step, use model.eval(), and use the
+  deterministic transform, the bank equals the current embeddings exactly. Your
+  new loss on a batch with rows r should then match
+  sampled_anchor_clip_loss(full_img, full_txt, anchor_ids=r, τ). The gradients
+  should match too, up to the 1/N vs 1/B scaling. tests/gradcheck.py already has
+  the setup for this.
+
+  Version 2 (optional extension): add the column terms
+
+  Version 1 ignores the fact that the batch also acts as negatives for every
+  other anchor's softmax. Including that term needs each anchor's normalizer,
+  the logsumexp over its full row. Recomputing all of those every step is a
+  100k×100k matmul, which is too slow. Instead you'd keep a cached per-anchor
+  normalizer and update it as you go. That's essentially what SogCLR's
+  moving-average estimate u_i does, so it ties your method neatly to the SogCLR
+  baseline in the write-up.
+
+  Once you've written the loss and loop, I can review them, adapt the gradcheck
+  slurm job for the test above, and set up a bank.slurm and the sweep jobs.
+
+❯ <ide_opened_file>The user opened the file /scratch/user/tahaismail424/coursew
+  ork/cs633/clip-project/csce689_iSogCLR/bimodal_exps/clip.py in the IDE. This
+  may or may not be related to the current task.</ide_opened_file>
+
+❯ "Version 1 ignores the fact that the batch also acts as negatives for every
+  other anchor's softmax. Including that term needs each anchor's normalizer,
+  the logsumexp over its full row"
+
+  can u explain what this means?
+
+● It's about where a single embedding shows up in the full N×N loss. The
+  image→text direction is enough to see it; text→image works the same way.
+
+  Setup
+
+  Let s_ak = i_a · t_k / τ be the similarity of image a to text k. Arrange these
+  into an N×N matrix: row a is image a's softmax over all texts, and column k
+  is every place that text k appears.
+
+  Each anchor's loss is one row:
+
+  ℓ_a = −s_aa + log Z_a,  where Z_a = Σ_k exp(s_ak)
+
+  Z_a is the normalizer for that row (log Z_a is its logsumexp). The full loss
+  is L = (1/N) Σ_a ℓ_a.
+
+  Where a fresh text t_j (j in the batch) shows up
+
+                 texts →    t_1 ... t_j (fresh) ... t_N
+  images  i_1   [ ....          s_1j          .... ]   ← t_j is a negative in
+  this row
+     ↓    ...
+         i_j    [ ....          s_jj          .... ]   ← t_j's own row: positive
+  (Version 1 has this)
+          ...
+         i_N    [ ....          s_Nj          .... ]   ← t_j is a negative here
+  too
+                                ↑
+                         column j: every anchor's softmax that t_j appears in
+
+  - Rows of batch anchors: this is the B×N block Version 1 computes. t_j appears
+    as the positive in its own row and as a negative in the other batch rows.
+  - Rows of the other N−B anchors: t_j is a negative in every one of them.
+    That's the rest of column j, and Version 1 drops these terms.
+
+  What the dropped term is and why it's expensive
+
+  For an anchor a outside the batch, the gradient of ℓ_a with respect to t_j is:
+
+  ∂ℓ_a/∂t_j = p_aj · i_a / τ,  where p_aj = exp(s_aj) / Z_a
+
+  So it pushes t_j away from image i_a, weighted by how much probability i_a
+  assigns to t_j over the correct match.
+
+  - The numerator exp(s_aj) is cheap. For all a it's just an N×B matmul against
+    the bank.
+  - The denominator Z_a is the problem. It's a sum over anchor a's entire row,
+    so it needs i_a's similarity to all N texts. Doing that for every anchor a
+    is the full N×N matrix, about 100k × 100k × 256 multiply-adds per step,
+    which is far too slow.
+
+  That's why I suggested caching Z_a for each anchor instead of recomputing it.
+  You'd compute every Z_a at a refresh, then nudge them with a moving average as
+  the batches go by. That's essentially what SogCLR's u_i is: a running
+  estimate of each anchor's normalizer.
+
+  How much Version 1 loses
+
+  Less than it might seem. Within t_j's own text→image row, Version 1 already
+  pushes t_j away from all N images, weighted by q_ja, which is t_j's softmax
+  over images. The column term pushes in the same directions (away from i_a) but
+  with a different weight, p_aj, which is i_a's softmax over texts.
+
+  So Version 1 isn't missing any repulsion directions; it's missing a
+  re-weighting. The case it under-weights is when t_j is image a's strongest
+  wrong match ("from a's point of view, t_j is the confusing one") but t_j
+  itself has other images that are closer. The exact loss uses both
+  perspectives; Version 1 uses only the batch item's own.
+
+  That makes Version 1 a reasonable first implementation. The column term is a
+  refinement you can test later, and comparing the two is a natural extra
+  experiment for the write-up.
+
+❯ <ide_selection>The user selected the lines 827 to 831 from /scratch/user/taha
+  ismail424/coursework/cs633/clip-project/csce689_iSogCLR/bimodal_exps/clip.py:
+  rser.add_argument('--opt_betas', default=None, type=float, nargs=2,
+  help='Adam/AdamW betas, e.g. 0.9 0.95')
+      parser.add_argument('--sched', default='cosine')
+      parser.add_argument('--lr', default=2e-4, type=float)
+      parser.add_argument('--lr_temp_net', default=1e-6, type=float)
+      parser.add_argument('--wd_temp_net', default=1e-3, type=float,
+
+  This may or may not be related to the current task.</ide_selection>
+
+❯ perhaps silly, but instead of recalculating the embeddings for the minibatch
+  after updating the weights, why dont we directly update teh embeddings with
+  the loss gradient with respect to the embedding? ik those aren't the same but
+  maybe it could save trainign time?
+
+● Not silly at all. But it wouldn't save any time, because the plan never
+  re-encodes the minibatch after a step. The write-back reuses the embeddings
+  you already computed in that step's forward pass:
+
+  forward (weights θ_t)  →  z_b = fresh embeddings   ← already computed for the
+  loss
+  loss, backward, optimizer.step()  →  θ_{t+1}
+  bank[rows] = z_b.detach()          ← just a copy, no extra encoding
+
+  So the batch rows cost nothing extra. They're one step stale, since they came
+  from θ_t rather than θ_{t+1}. The re-encoding cost only comes from the
+  periodic full refresh, and that's there for the other N−B rows that weren't in
+  this batch.
+
+  Could z_b − η·∂L/∂z_b predict the post-step embedding?
+
+  You could write that into the bank instead of z_b, to cancel that one step of
+  staleness. It wouldn't predict the new embedding well:
+
+  - The embedding doesn't move along its own gradient. After the weight step,
+    the true change is Δz_b ≈ J_b·Δθ, where J_b is the encoder's Jacobian. With
+    SGD, Δθ = −η·J_bᵀ·g, so Δz_b ≈ −η·J_b·J_bᵀ·g. The J·Jᵀ factor (a neural
+    tangent kernel) changes both the direction and the size. AdamW's
+    per-parameter scaling adds a further distortion. So "−η·g" isn't the update
+    the embedding actually receives, and there's no good way to pick η.
+  - The weight step moves every embedding, not only the batch's. The rows that
+    most need updating are the N−B rows that weren't in the batch. Their
+    embedding-space gradients are exactly the column terms we said are too
+    expensive. Even with those gradients, you'd still have the J·Jᵀ mismatch.
+  - It can hurt training. If the bank is updated by gradient descent on the loss
+    directly, the negatives start moving away from the anchors on their own,
+    without the encoder producing them. The loss then looks better than what the
+    encoder can actually achieve, and the encoder learns against negatives it
+    doesn't really produce. In contrastive learning the bank is useful only
+    because it approximates what the encoder outputs.
+
+  A cheap fix for staleness that does work
+
+  The original memory-bank paper (Wu et al. 2018) blends old and new instead of
+  overwriting:
+
+  bank[rows] = normalize(m * bank[rows] + (1 - m) * z_b)      # m ≈ 0.5
+
+  This smooths out noise from individual steps, and it's free. For the rows
+  outside the batch, refresh frequency, or an EMA encoder (MoCo-style), are
+  still the main fixes. I'd start with plain write-back plus a refresh about
+  once per epoch, log the drift cosine, and only add these fixes if the drift
+  turns out to be large.
+
+❯ <ide_selection>The user selected the lines 823 to 823 from /scratch/user/taha
+  ismail424/coursework/cs633/clip-project/csce689_iSogCLR/bimodal_exps/clip.py:
+  parser.add_argument('--memory-bank', action='store_true')
+
+  This may or may not be related to the current task.</ide_selection>
+
+❯ okay that makes sense, okay i think i may have asked this before but can you
+  help me understand comprehensively what needs to be change din the codebase
+  to implement or v1 memory bank learning? i already added:
+
+   parser.add_argument('--memory-bank', action='store_true')
+
+  but i just want to have the list of things in my head so I can start working
+  through them one by one
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● Here's the full v1 checklist, in roughly the order I'd write and test it. Line
+  numbers are from your current clip.py (bimodal_exps/clip.py).
+
+  0. The flag (done)
+
+  --memory-bank at clip.py:823 (bimodal_exps/clip.py#L823). Also add:
+  - --bank_refresh_steps (int, default ≈ steps per epoch, so 100k/128 ≈ 780).
+    Optionally make 0 mean "refresh only at epoch start".
+  - --bank_momentum (float, default 0.0 = plain overwrite; set >0 for the Wu et
+    al. blend). Optional.
+
+  Make --memory-bank and --global-anchor mutually exclusive, with an assert in
+  main.
+
+  1. Loss function: losses.py (bimodal_exps/models/losses.py), next to
+  sampled_anchor_clip_loss (line 719)
+
+  memory_bank_clip_loss(img_fresh, txt_fresh, rows, img_bank, txt_bank,
+  temperature):
+  - [ ] Splice out-of-place: T* = txt_bank.index_copy(0, rows, txt_fresh), and
+    the same for I*.
+  - [ ] Compute logits img_fresh @ T*.T / τ and txt_fresh @ I*.T / τ. Each is
+    B×N.
+  - [ ] Use cross-entropy with target = rows, average the two directions, and
+    take the mean over the B anchors.
+  - [ ] Compute this in fp32. The baselines ran with --use_amp, and with τ =
+    0.01 the logits can reach about ±100. Cast the inputs .float(), or wrap the
+    loss in torch.cuda.amp.autocast(enabled=False).
+
+  2. Bank build/refresh function in clip.py
+
+  build_bank(model, refresh_loader, N, device, tokenizer). Base it on pass 1 of
+  global_anchor_step (clip.py:79-99 (bimodal_exps/clip.py#L79-L99)).
+  - [ ] Preallocate img_bank and txt_bank as torch.zeros(N, 256, device=device).
+  - [ ] Wrap the loop in model.eval() + torch.no_grad(), and switch back to
+    model.train() at the end.
+  - [ ] Write by index: img_bank[text_idx] = feat. Use text_idx, the 4th value
+    from the loader, not idx. The 3rd value is an image id, not a row number.
+  - [ ] Make sure the features are normalized the same way they are in training.
+    encode_image/encode_text already handle this; just check you're not adding
+    or skipping a normalization.
+  - [ ] (Logging) Return or record the time the refresh took.
+
+  3. Training epoch function in clip.py
+
+  bank_train_epoch(...). Copy train() (clip.py:158 (bimodal_exps/clip.py#L158))
+  so you keep its metric logger, warmup scheduler step, temperature-net LR line,
+  and AMP/grad-scaler handling. Then change it:
+  - [ ] Add the bank tensors, refresh_loader, and a global step counter to its
+    arguments.
+  - [ ] Replace model(image, text_input, ...) with model.encode_image(image) and
+    model.encode_text(text_input), then your new loss using rows = text_idx.
+  - [ ] Keep the forward pass under autocast if AMP is on. Only the loss needs
+    to be fp32 (step 1).
+  - [ ] After optimizer.step() / grad_scaler.step(), write back with
+    torch.no_grad(): bank[rows] = feat.detach().float(), with the optional
+    momentum blend plus re-normalization.
+  - [ ] Every bank_refresh_steps steps, call build_bank. Before overwriting,
+    compute the drift (mean cosine between old and new rows, separately for
+    images and text) and log it.
+  - [ ] Delete the sogclr/isogclr info_dict logging lines; info_dict won't exist
+    on this path.
+  - [ ] Return the same kind of train_stats dict as train(), plus
+    bank_drift_img, bank_drift_txt, n_refreshes, refresh_time_s.
+
+  4. Data setup in main()
+
+  - [ ] Leave the training dataset at clip.py:497 (bimodal_exps/clip.py#L497) as
+    it is. deterministic=args.global_anchor is already False for memory-bank
+    runs, so you keep augmentation.
+  - [ ] Leave the training loader at clip.py:533-536
+    (bimodal_exps/clip.py#L533-L536) as it is. The else branch is the normal
+    shuffled, drop_last=True loader, which is what you want.
+  - [ ] Add a refresh loader under if args.memory_bank:. Build a second dataset
+    with create_train_dataset('re', args, deterministic=True), apply the same
+    Subset(range(num_training)) as the training data (so --train_frac matches),
+    then create_train_loader(..., global_anchor=True). Use a larger batch size
+    (e.g. 256), since it's no-grad.
+  - [ ] Set N = len(train_dataset) after the Subset.
+
+  5. Training loop in main()
+
+  - [ ] Before for epoch in range(...) (clip.py:639
+    (bimodal_exps/clip.py#L639)), if args.memory_bank, build the initial bank
+    once.
+  - [ ] At clip.py:645 (bimodal_exps/clip.py#L645), add an elif
+    args.memory_bank: branch that calls bank_train_epoch and sets
+    train_stats['full_passes_cum']. Count a refresh as about a third of a pass
+    if you want a fair comparison by compute, or just log n_refreshes and
+    convert later.
+  - [ ] The rest of the per-epoch logging (train_time_cum_s, peak_mem_gb, the
+    [epoch N] print) already applies to all paths.
+  - [ ] Scheduler (clip.py:787-790 (bimodal_exps/clip.py#L787-L790)): nothing to
+    change. The elif already gives memory-bank runs the same
+    epoch+warmup_steps+1 schedule as the baselines.
+  - [ ] The optimizer at clip.py:604 (bimodal_exps/clip.py#L604) is unchanged:
+    create_optimizer with AdamW.
+
+  6. Checkpoints
+
+  - [ ] Nothing required. You can rebuild the bank from the model when resuming,
+    so it doesn't need saving. checkpoint_best already stores optimizer and
+    scheduler state on non-L-BFGS paths.
+
+  7. Test before submitting real runs
+
+  - [ ] Equivalence check: with model.eval(), the deterministic loader, and a
+    fresh bank rebuilt just before the step, your loss on rows r should equal
+    sampled_anchor_clip_loss(full_img, full_txt, anchor_ids=r, τ), and the
+    gradients should match. You can adapt tests/gradcheck.py with N = 100.
+  - [ ] Smoke run: --train_frac 0.05, 2 epochs, refresh every ~50 steps. Check
+    that the loss falls from about log N, the drift numbers look reasonable, and
+    there are no NaNs under AMP.
+
+  8. The run itself (I can handle this part)
+
+  A bank.slurm matching the baseline settings (run.slurm with --use_amp, lr
+  2e-4, batch 128, τ 0.01, 30 epochs), plus --memory-bank and the refresh
+  frequency. A useful mini-ablation: refresh every epoch vs ¼ epoch vs never
+  (write-back only).
+
+  Tell me when step 1 or 3 is ready and I'll review it.
+
+❯ <ide_opened_file>The user opened the file /scratch/user/tahaismail424/coursew
+  ork/cs633/clip-project/csce689_iSogCLR/bimodal_exps/clip.py in the IDE. This
+  may or may not be related to the current task.</ide_opened_file>
+
+❯ okay i htink i wrot eup everything... idk if its exactly rgiht though can you
+  plz check for errors and problems
+
+  Ran 5 shell commands (ctrl+o to expand)
+
+● The overall structure is right: out-of-place splice in the loss, writing to
+  the bank by text_idx, fp32 loss, write-back after each step, and drift
+  measured before overwriting. But it won't run yet. There are 3 crashes and 2
+  silent bugs, plus a few smaller fixes.
+
+  Crashes
+
+  1. temperature is undefined. At clip.py:225 (bimodal_exps/clip.py#L225) and
+  232 (bimodal_exps/clip.py#L232), bank_train_epoch has no temperature variable,
+  so you'll get a NameError on the first step. Use args.temp.
+
+  2. Wrong function called in main. At clip.py:813-815
+  (bimodal_exps/clip.py#L813-L815) the elif args.memory_bank: branch calls
+  train(...) with the bank arguments, which gives a TypeError. It should call
+  bank_train_epoch. That function returns a tuple (stats, step_counter), so you
+  need to unpack it and keep the returned step_counter. Otherwise the counter
+  resets to 0 every epoch, because ints are passed by value. Also set
+  train_stats['full_passes_cum'] in this branch, as the other two branches do.
+
+  3. Meters that are never updated crash the logger. SmoothedValue.value returns
+  self.deque[-1], and log_every prints every meter at i=0. So any meter that
+  hasn't been updated yet raises IndexError:
+  - avg_image_tau and avg_text_tau (clip.py:186-187
+    (bimodal_exps/clip.py#L186-L187)): you commented out their updates but kept
+    the add_meter.
+  - bank_drift_*, refresh_time_s, n_refreshes: these only get updated after the
+    first refresh.
+
+  Even if printing worked, global_avg divides by count, which is 0 for those.
+  The simplest fix is to not use the metric logger for the refresh stats.
+  Collect them in a plain list or dict and add them to the returned stats
+  yourself. Also delete the unused meters and their update(…=0.0) lines
+  (cur_eta, b_I, v, …). They only add clutter.
+
+  Silent bugs (it runs, but does the wrong thing)
+
+  4. The refreshed bank is thrown away. At clip.py:247-253
+  (bimodal_exps/clip.py#L247-L253) you build new_img_bank and new_txt_bank,
+  compute drift, and then never use them. Training keeps the old bank. Simply
+  reassigning (img_bank = new_img_bank) would only fix it inside this call; main
+  would pass the old tensor in again next epoch. Copy in place so every
+  reference sees it: img_bank.copy_(new_img_bank).
+
+  5. Refreshes never happen with the default setting. --bank-refresh-steps
+  defaults to 0, and the check is step_counter == args.bank_refresh_steps right
+  after step_counter += 1. With 0 the condition is never true. That's fine if 0
+  is meant to mean "never refresh", but your real runs must pass a value such as
+  781. A more robust check is args.bank_refresh_steps > 0 and step_counter >=
+  args.bank_refresh_steps.
+
+  Smaller fixes
+
+  6. dtype mismatch under AMP. @torch.amp.autocast("cuda", enabled=False) stops
+  new ops from autocasting, but it doesn't convert tensors that are already
+  fp16. img_feat/txt_feat come out of the autocast forward in fp16 and the bank
+  is fp32, so index_copy will raise a dtype error. Add img_fresh =
+  img_fresh.float() and txt_fresh = txt_fresh.float() at the top of the loss.
+
+  7. refresh_time_s records a timestamp, not a duration. You log time_refresh,
+  which is the start time. Log time.time() - time_refresh after the build.
+  Ideally call torch.cuda.synchronize() first so the timing is accurate.
+
+  8. The refresh dataset ignores --train_frac. At clip.py:765
+  (bimodal_exps/clip.py#L765), refresh_set is the full 100k. With --train_frac
+  0.05 you'd train on 5k rows but contrast against 100k negatives, 95k of which
+  never get trained or written back. Apply the same Subset(range(num_training)),
+  and size the bank from that (or simply len(train_dataset)).
+
+  9. Don't pass samplers[0] to the refresh loader. In distributed mode it's a
+  DistributedSampler built for train_dataset. Pass None. It's harmless now with
+  --no-distributed, but it would be wrong in distributed mode.
+
+  10. Make the flags mutually exclusive. Add assert not (args.memory_bank and
+  args.global_anchor) in main.
+
+  Correct as written
+
+  - Loss: the index_copy splice is out-of-place, so gradients flow into the
+    fresh features and the bank stays a constant. The targets are rows, and both
+    directions are averaged. ✓
+  - Drift: encode_* already normalize their outputs, so the row-wise dot product
+    in your einsum is the cosine similarity. ✓
+  - Bank refresh: build_bank uses eval mode with no_grad, writes by text_idx,
+    and switches back to model.train(). ✓
+  - Write-back: happens after the step, and the .float() is correct there. ✓
+  - Scheduler: the end-of-epoch elif already gives the memory-bank path the same
+    schedule as the baselines. ✓
+
+  One thing to note for your write-up, not a bug: the write-back stores
+  embeddings from augmented training images, while a refresh stores embeddings
+  from the deterministic transform. So a refresh also changes the "view" stored
+  for every row. Part of the drift you measure comes from that, not just from
+  the weights changing.
+
+  After you fix 1–6, the equivalence test plus a --train_frac 0.05 smoke run
+  will catch anything left. I can set both up when you're ready.
+
+❯ <ide_opened_file>The user opened the file /scratch/user/tahaismail424/coursew
+  ork/cs633/clip-project/csce689_iSogCLR/bimodal_exps/clip.py in the IDE. This
+  may or may not be related to the current task.</ide_opened_file>
+
+❯ hooooww is it now :D
+
+  Ran 3 shell commands · 1 failed (ctrl+o to expand)
+
+● Much closer. Fixes 1, 2, 4, 6, 8, 9 and 10 from last time all look correct,
+  and the file parses. Four problems are left, and the first three will crash a
+  run.
+
+  Still crashes
+
+  1. avg_image_tau and avg_text_tau meters are still there (clip.py:186-187
+  (csce689_iSogCLR/bimodal_exps/clip.py#L186-L187)). Their updates are commented
+  out (around line 279), but the add_meter calls remain. The first log_every
+  print at step 0 does deque[-1] on an empty meter and raises IndexError. Delete
+  those two add_meter lines. While you're there, you can also delete the other
+  unused meters and their update(…=0.0) lines (cur_eta, b_I, v, …).
+
+  2. time_refresh is undefined in the epoch-start refresh (clip.py:209-224
+  (csce689_iSogCLR/bimodal_exps/clip.py#L209-L224)). The bank_refresh_steps == 0
+  branch appends time_refresh but never sets it, so you get an
+  UnboundLocalError. Add the same time_start = time.time() …
+  torch.cuda.synchronize() timing you used in the mid-epoch branch.
+
+  3. Drift values are GPU tensors, so writing coco_log.txt fails. img_drift and
+  txt_drift are 0-dim CUDA tensors. The stdout print skips lists, so that part
+  is fine. But json.dumps(log_stats) at clip.py:920
+  (csce689_iSogCLR/bimodal_exps/clip.py#L920) raises "Tensor is not JSON
+  serializable" at the end of epoch 0. Append img_drift.item() and
+  txt_drift.item() instead.
+
+  Wrong value logged
+
+  4. refresh_times logs a timestamp, not a duration. In both branches you append
+  time_refresh, which is the clock time when the refresh finished. Append
+  time_refresh - time_start.
+
+  Minor, your call
+
+  - Redundant rebuild at epoch 0. With --bank-refresh-steps 0 (refresh at each
+    epoch start), epoch 0 rebuilds the bank that main built a moment earlier,
+    which costs about 2 min and logs a drift of exactly 1.0. You can skip it
+    when epoch == 0, or remove the build in main for that mode.
+  - No "never refresh" setting. 0 now means "refresh every epoch", so there's no
+    way to turn refreshes off for the write-back-only ablation. A sentinel such
+    as -1 = never would allow it.
+  - Duplicated refresh code. The two branches are copies of each other, which is
+    how bug 2 got into only one of them. Moving them into one small helper
+    (rebuild → drift → copy_ → return stats) would avoid that.
+
+  Everything else checks out:
+  - The loss casts to fp32 before index_copy.
+  - The refresh copies the bank in place with copy_.
+  - step_counter is returned to main and passed back in, so it carries across
+    epochs.
+  - The refresh set uses the same Subset as training, and the refresh loader
+    gets sampler=None.
+  - The assert, full_passes_cum, and the args.temp fix are all correct.
+
+  Once 1–4 are fixed, I'd run a --train_frac 0.05, 2-epoch smoke test with
+  --bank-refresh-steps 50 on a debug-sized GPU job. That exercises both the
+  mid-epoch refresh and the epoch-boundary logging. Should I set up that job and
+  the equivalence check, and run them when you say go?
+
+❯ <ide_opened_file>The user opened the file /scratch/user/tahaismail424/coursew
+  ork/cs633/clip-project/csce689_iSogCLR/bimodal_exps/clip.py in the IDE. This
+  may or may not be related to the current task.</ide_opened_file>
+
+❯ is everythign ifne now ?
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Almost. One bug from last time is still there, and everything else checks out.
+
+  time_refresh is still undefined in the epoch-start branch (clip.py:208-218
+  (csce689_iSogCLR/bimodal_exps/clip.py#L208-L218)). You added
+  torch.cuda.synchronize() but not the line after it, time_refresh =
+  time.time(). So refresh_times.append(time_refresh - time_start) raises an
+  UnboundLocalError. It would only hit at the start of epoch 1, and only when
+  --bank-refresh-steps 0. A run using mid-epoch refreshes (e.g. 781) would never
+  reach that line, which makes it easy to miss.
+
+  The rest is fixed:
+  - The avg_image_tau/avg_text_tau meters are gone, and every remaining meter
+    gets updated each step, so logging won't crash.
+  - Drift values are logged with .item(), so the coco_log.txt JSON write works.
+  - The mid-epoch refresh logs an actual duration.
+  - The epoch-0 duplicate rebuild is skipped.
+  - The baseline train() is unchanged, so the CLIP and SogCLR paths are safe.
+    The diff looked like meters had been removed, but that was the diff tool
+    lining up your new function against train().
+  - The file parses cleanly.
+
+  The two minor points from last time are still open, and both are optional:
+  there's no "never refresh" setting for the write-back-only ablation, and the
+  refresh code is duplicated (which is how this bug survived in one branch).
+
+  After you add that one line, I can submit a short smoke job: --train_frac
+  0.05, 2 epochs, --use_amp, with one run at --bank-refresh-steps 20 and one at
+  0, so both refresh paths and the epoch-boundary logging get exercised. I'd
+  also adapt tests/gradcheck.py to compare your loss against
+  sampled_anchor_clip_loss. Should I go ahead?
+❯ <ide_opened_file>The user opened the file /scratch/user/tahaismail424/coursew
+  ork/cs633/clip-project/csce689_iSogCLR/bimodal_exps/clip.py in the IDE. This
+  may or may not be related to the current task.</ide_opened_file>
+
+❯ ehhhh we'll just leave the refresh code duplicated not a huge deal
+
+  can u run a smoke test plz
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Your fix is in. I'll write a reusable bank.slurm and submit both smoke
+  configurations.
+
+● Write(csce689_iSogCLR/bank.slurm)
+  ⎿  Wrote 40 lines to csce689_iSogCLR/bank.slurm
+       1 #!/bin/bash
+       2 # Memory-bank (cached global negatives, minibatch updates) runs.
+       3 # Usage: sbatch [--gres=gpu:a30:1] [--time=..] bank.slurm <run_n
+         ame> [extra clip.py args...]
+       4 #   e.g. sbatch bank.slurm r781 --bank-refresh-steps 781 --epoch
+         s 30
+       5 #        sbatch --time=01:00:00 bank.slurm smoke_r20 --train_fra
+         c 0.05 --epochs 2 --bank-refresh-steps 20
+       6 # Defaults match run.slurm (baseline CLIP): AMP, lr 2e-4, batch
+         128, tau 0.01, cosine.
+     … +34 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Both jobs are submitted. I'll be notified when they finish.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I submitted two smoke jobs on A30s, each with a 1-hour limit. Both use 5% of
+  the data (5k rows, about 39 steps per epoch) for 2 epochs, with AMP on:
+
+  ┌─────────┬────────────────┬───────────────────────────────────────────────┐
+  │   Job   │      Run       │                 What it tests                 │
+  ├─────────┼────────────────┼───────────────────────────────────────────────┤
+  │         │                │ --bank-refresh-steps 20: about 4 refreshes in │
+  │ 3273785 │ bank_smoke_r20 │  the middle of epochs, with the step counter  │
+  │         │                │ carrying over between epochs                  │
+  ├─────────┼────────────────┼───────────────────────────────────────────────┤
+  │         │                │ --bank-refresh-steps 0: one refresh at the    │
+  │ 3273786 │ bank_smoke_r0  │ start of epoch 1, which is the line you just  │
+  │         │                │ fixed                                         │
+  └─────────┴────────────────┴───────────────────────────────────────────────┘
+
+  I also added bank.slurm (csce689_iSogCLR/bank.slurm), a reusable job script
+  for the real runs. It uses the same settings as the baseline run.slurm (AMP,
+  lr 2e-4, batch 128, τ 0.01, cosine schedule) plus --memory-bank, and writes to
+  output/bank_<run_name>.
+
+  When they finish I'll check that:
+  - neither run crashes;
+  - the loss starts near log(5000) ≈ 8.5 and goes down, with no NaNs under AMP;
+  - drift values look reasonable (cosine below 1);
+  - refresh times are recorded;
+  - the coco_log.txt write succeeds.
+
+  Your account balance is down to about 7,960 SUs. A full 30-epoch run should
+  cost roughly 300–500 SUs, so there's room, but it rules out large sweeps.
+
+● Background command "Wait for both smoke jobs to finish" completed (exit code
+  0)
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Both smoke tests passed: no crashes, no NaNs, and every field you added was
+  written to coco_log.txt. The JSON error in my own check is only my script
+  reading the final "Training time" line, which isn't JSON.
+
+  ┌──────────────────────┬────────────────────────────┬─────────────────────┐
+  │                      │   r20 (refresh every 20    │  r0 (refresh each   │
+  │                      │           steps)           │    epoch start)     │
+  ├──────────────────────┼────────────────────────────┼─────────────────────┤
+  │ Loss, epoch 0 → 1    │ 10.72 → 7.68               │ 10.48 → 7.00        │
+  │ (mean)               │                            │                     │
+  ├──────────────────────┼────────────────────────────┼─────────────────────┤
+  │ Refreshes per epoch  │ 1, then 2 (counter carried │ 0, then 1 (your fix │
+  │                      │  across epochs ✓)          │  ✓)                 │
+  ├──────────────────────┼────────────────────────────┼─────────────────────┤
+  │ Drift cosine (img /  │ 0.85/0.91 · 0.92/0.84 ·    │ 0.86 / 0.83         │
+  │ txt)                 │ 0.92/0.94                  │                     │
+  ├──────────────────────┼────────────────────────────┼─────────────────────┤
+  │ Refresh time (5k     │ ~8 s                       │ ~7.5 s              │
+  │ rows)                │                            │                     │
+  ├──────────────────────┼────────────────────────────┼─────────────────────┤
+  │ COCO val r_mean      │ 0.17 → 0.91                │ 0.17 → 1.04         │
+  │ after 2 epochs       │                            │                     │
+  ├──────────────────────┼────────────────────────────┼─────────────────────┤
+  │ Peak memory          │ 9.5 GB                     │ 9.5 GB              │
+  └──────────────────────┴────────────────────────────┴─────────────────────┘
+
+  Two epochs on 5k samples, mostly during LR warmup, tells you nothing about
+  final quality. The retrieval numbers only show that it's learning.
+
+  Things worth noticing
+
+  The starting loss of ~15.7 is higher than log(5000) ≈ 8.5. That's expected,
+  not a bug. log N is the loss when all similarities are equal. At τ = 0.01 the
+  initial cosine differences get multiplied by 100, so a random-ish model is
+  confidently wrong. Your full-batch run started at 17.5 for the same reason.
+
+  Drift is noticeable: cosine 0.83–0.94 after only 20–40 steps at a small LR.
+  Two things contribute, and this run can't separate them:
+  1. The weights changed. This is genuine staleness.
+  2. The view changed. Write-backs store embeddings of augmented images, while a
+     refresh stores embeddings of the deterministic transform. So a refresh
+     swaps the view even if the weights hadn't moved.
+
+  The loss jumps right after a refresh. In r0, epoch 1 started at 11.3 just
+  after the refresh, versus 6.9 at the end of that epoch. A fresh bank makes the
+  task harder. This suggests stale negatives are "easier" negatives, which is
+  the main weakness of a memory bank and worth a sentence in the write-up.
+
+  If you want to separate the two drift sources, a cheap check is to also log
+  drift for rows that weren't written back since the last refresh, since those
+  only reflect weight change. That's optional.
+
+  Cost estimate for full runs
+
+  The refresh takes about 7.6 s per 5k rows, so about 2.5 min for 100k. An epoch
+  is 781 steps at about 0.2–0.6 s each (A30, AMP), so roughly 3–8 min. A
+  30-epoch run with one refresh per epoch should take about 2.5–5 hours, or
+  about 350–700 SUs. You have about 7,960.
+
+  Suggested full runs (matching the baseline: 30 epochs, AMP, lr 2e-4, batch
+  128)
+
+  1. --bank-refresh-steps 0: refresh once per epoch. This is the main result.
+  2. --bank-refresh-steps 195: refresh four times per epoch. Tests whether
+     reducing staleness helps.
+
+  Together that's about 1,000–1,500 SUs. Should I submit both? Alternatively, I
+  can start only the first one and add the second once we see how the first is
+  going.
+
+❯ yes plz go ahead adn submit both and make sure they're lgoged separately so
+  we can recover bothr esults
+
+  Ran 2 shell commands, wrote 1 memory (ctrl+o to expand)
+
+● I've submitted both 30-epoch memory-bank runs. They're queued on A40s, and
+  each writes to its own output directory and log file, so neither can overwrite
+  the other:
+
+  ┌─────────┬────────────────────┬────────────────────┬────────────────────┐
+  │   Job   │      Setting       │   Results folder   │     Slurm log      │
+  ├─────────┼────────────────────┼────────────────────┼────────────────────┤
+  │         │ --bank-refresh-ste │ output/bank_r0_e30 │ job_output_bank_r0 │
+  │ 3273820 │ ps 0 (refresh once │ /                  │ .3273820           │
+  │         │  per epoch)        │                    │                    │
+  ├─────────┼────────────────────┼────────────────────┼────────────────────┤
+  │         │ --bank-refresh-ste │ output/bank_r195_e │ job_output_bank_r1 │
+  │ 3273821 │ ps 195 (refresh 4× │ 30/                │ 95.3273821         │
+  │         │  per epoch)        │                    │                    │
+  └─────────┴────────────────────┴────────────────────┴────────────────────┘
+
+  Each results folder will get args.json (so you can see which setting produced
+  it), coco_log.txt with per-epoch loss, drift, refresh times and val r_mean,
+  checkpoint_best.pth, and periodic checkpoints. Everything else matches the
+  baseline run.slurm: AMP, lr 2e-4, batch 128, τ 0.01, cosine schedule, 30
+  epochs, all 100k samples.
+
+  The submit message said 3,456 SUs requested per job. That's the amount held
+  for the full 24-hour time limit, not what we'll actually be charged. Charges
+  are for real runtime, which I estimate at about 350–700 SUs each. While both
+  are running, though, most of your ~7,960 balance is held, so a third job might
+  be blocked until one finishes.
+
+  I'm watching both jobs. When they finish I'll report the final r_mean next to
+  CLIP (25.73) and SogCLR (27.57), along with the drift numbers.
+
+[Image #1]
+
+❯ okay i do want tos tart working on plotting some of these results - some of
+  my group members will be working on other stuff, but i do want to at least
+  report train loss and test loss  in a notebook for the models we already ahve
+  and report eval performance for our test sets (ImageNet and MSCoco, and
+  anything held out fromt raining and also training eval results themselves -
+  it hink these would be rank 1/5/10 error or smthna nd also avg rank and
+  stuff? not sure)
+
+  but basically if you could help me understand how the results are formatted
+  so I can start putting the results into the ntoebook here: /scratch/user/taha
+  ismail424/coursework/cs633/clip-project/plotting/initial_results.ipynb
+
+  that would  b gr888
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● First, two things that affect the notebook:
+
+  1. ImageNet zero-shot was already run for the baselines. It ran on Nov 15 via
+     eval_zs.slurm, so those numbers exist (table below). The GA and memory-bank
+     models still need it.
+  2. plotting/initial_results.ipynb is an empty file (0 bytes). Some Jupyter
+     versions will refuse to open it. If yours does, delete it and create a new
+     notebook.
+
+  Where the results are
+
+  All of these are under csce689_iSogCLR/output/:
+
+  ┌───────────┬──────────────────────────────────┬───────────────────────────┐
+  │    Run    │              Folder              │        Log content        │
+  ├───────────┼──────────────────────────────────┼───────────────────────────┤
+  │ CLIP      │ smoke_clip_cc3m_g0.8_e30/        │ 30 lines, COCO val every  │
+  │ baseline  │                                  │ epoch                     │
+  ├───────────┼──────────────────────────────────┼───────────────────────────┤
+  │ SogCLR    │ smoke_sogclr_cc3m_g0.8_e30/      │ 30 lines, COCO val every  │
+  │ baseline  │                                  │ epoch                     │
+  ├───────────┼──────────────────────────────────┼───────────────────────────┤
+  │ GA +      │ ga_adamw_lr2e-4_e120/            │ 92 lines (one per step),  │
+  │ AdamW     │                                  │ COCO val every 5 steps    │
+  ├───────────┼──────────────────────────────────┼───────────────────────────┤
+  │ GA +      │ ga_lbfgs_e8/                     │ 7 lines (one per outer    │
+  │ L-BFGS    │                                  │ step), COCO val each one  │
+  ├───────────┼──────────────────────────────────┼───────────────────────────┤
+  │ Memory    │                                  │ will be 30 lines, COCO    │
+  │ bank      │ bank_r0_e30/, bank_r195_e30/     │ val every epoch           │
+  │ (running) │                                  │                           │
+  ├───────────┼──────────────────────────────────┼───────────────────────────┤
+  │ Final     │                                  │                           │
+  │ COCO +    │ eval_{clip,sogclr}_checkpoint_{3 │ coco_log.txt (1 line) +   │
+  │ ImageNet  │ 0,best}/                         │ zeroshot_imagenet_log.txt │
+  │ eval      │                                  │                           │
+  └───────────┴──────────────────────────────────┴───────────────────────────┘
+
+  Each training folder also has args.json (the exact settings used) and
+  checkpoint_best.pth (the epoch with the best val r_mean). Those checkpoints
+  are what the "submit your trained model" requirement needs.
+
+  Format of coco_log.txt
+
+  It's one JSON object per line, one line per epoch or step. Keys are prefixed
+  train_ (training stats) or val_ (COCO val), plus epoch and data. Things that
+  will bite you when parsing:
+
+  - The last line is best epoch: N, which isn't JSON. Skip any line that doesn't
+    start with {.
+  - Baseline train_* values are strings rounded to 3 decimals, e.g.
+    "train_loss_ita": "3.137". Convert them with float(). train_lr shows "0.000"
+    because of the rounding, so it's useless; the schedule is in args.json.
+  - GA AdamW lines only have val_* keys every 5th step. Use the rows where
+    val_r_mean is present.
+  - For L-BFGS, use train_loss_contrastive, not train_loss_ita. The latter
+    includes the L2 penalty (about 5.9).
+  - Some fields are lists: L-BFGS has train_loss_per_eval and
+    train_grad_norm_per_eval, and the bank runs have train_bank_drift_img,
+    train_bank_drift_txt and train_refresh_times.
+  - For x-axes: train_full_passes_cum (passes over the data, a compute-fair
+    comparison) and train_train_time_cum_s (wall-clock) exist for every run
+    except the two baselines, which were logged before I added them. For
+    baselines, passes = epoch + 1.
+
+  A minimal loader:
+
+  import json, pandas as pd
+  def load_log(path):
+      rows = [json.loads(l) for l in open(path) if l.lstrip().startswith('{')]
+      df = pd.DataFrame(rows)
+      for c in df.columns:                      # baseline values are strings
+          if df[c].dtype == object and c not in ('data',):
+              df[c] = pd.to_numeric(df[c], errors='ignore')
+      return df
+
+  What the metrics mean
+
+  COCO val has 5k images and about 25k captions, and none of it is used in
+  training.
+
+  - val_txt_r{1,5,10}: image → text. For each image used as the query, the
+    percentage where a correct caption is in the top k results.
+  - val_img_r{1,5,10}: text → image, the same idea with the caption as the
+    query.
+  - val_txt_r_mean, val_img_r_mean: the average of R@1, R@5 and R@10 for that
+    direction. val_r_mean is the average of the two. These are the "averaged
+    recalls" the assignment asks for. Higher is better; if you want error, it's
+    100 − R@k.
+  - ImageNet zero-shot zeroshot_top{1,3,5,10}: classification accuracy in %,
+    over 50k val images and 1,000 classes, using 80 prompt templates per class.
+  - Mean or median rank is not computed anywhere. itm_eval (clip.py
+    (csce689_iSogCLR/bimodal_exps/clip.py), def itm_eval) already has the ranks
+    array, so adding np.median(ranks)+1 and ranks.mean()+1 would be a two-line
+    change if you want them.
+
+  Current final numbers:
+
+  ┌──────────────┬─────────────┬─────────────┬─────────┬────────┬────────┐
+  │    Model     │    COCO     │    COCO     │  COCO   │  IN    │  IN    │
+  │              │ txt_r_mean  │ img_r_mean  │ r_mean  │ top-1  │ top-5  │
+  ├──────────────┼─────────────┼─────────────┼─────────┼────────┼────────┤
+  │ CLIP (epoch  │ 28.64       │ 22.82       │ 25.73   │ 21.15  │ 39.89  │
+  │ 30 = best)   │             │             │         │        │        │
+  ├──────────────┼─────────────┼─────────────┼─────────┼────────┼────────┤
+  │ SogCLR       │ 30.21       │ 24.93       │ 27.57   │ 24.16  │ 43.42  │
+  │ (epoch 30)   │             │             │         │        │        │
+  ├──────────────┼─────────────┼─────────────┼─────────┼────────┼────────┤
+  │ SogCLR       │             │             │         │        │        │
+  │ (best, epoch │ 30.54       │ 24.85       │ 27.70   │ 24.16  │ 43.50  │
+  │  28)         │             │             │         │        │        │
+  └──────────────┴─────────────┴─────────────┴─────────┴────────┴────────┘
+
+  Gaps to know about before you plot
+
+  There is no "test loss". Training only computes retrieval recall on COCO val,
+  not a loss. All 100k CC3M samples are used for training, so there's no
+  held-out CC3M set either.
+
+  Train losses can't be compared across methods. Each method computes a
+  different quantity:
+  - CLIP: a 128-way softmax per minibatch, so chance level is log 128 ≈ 4.85.
+  - SogCLR: a surrogate objective that sits near 0 and even goes negative.
+  - GA and memory bank: a 100k-way softmax, so chance level is log 100k ≈ 11.5.
+
+  Plot each loss curve on its own, or label clearly what it measures. Use COCO
+  r_mean as the shared y-axis for comparing methods.
+
+  If you want held-out loss and train-set retrieval, both need a small eval-only
+  script run on the checkpoints:
+  1. The same CLIP loss on COCO val, giving a "test loss" comparable across all
+     models.
+  2. R@k and r_mean on a 5k slice of the CC3M training data, compared with COCO
+     val to show the generalization gap.
+
+  That's evaluation infrastructure rather than method code, so I can write it if
+  you want. Same for running ImageNet zero-shot on the GA, L-BFGS and
+  memory-bank checkpoints.
+
+  Against the assignment checklist
+
+  - 2+ optimizers: AdamW vs L-BFGS, both on the full-batch GA loss. ✓
+  - 3+ losses: CLIP, SogCLR, full-batch global anchor, and the memory bank. ✓
+  - COCO and ImageNet results: COCO is done for every run. ImageNet is still
+    missing for GA AdamW, GA L-BFGS and the two bank runs.
+  - Code and checkpoints: the checkpoint_best.pth files plus args.json. ✓
+
+❯ <ide_opened_file>The user opened the file /scratch/user/tahaismail424/coursew
+  ork/cs633/clip-project/plotting/initial_results.ipynb in the IDE. This may or
+  may not be related to the current task.</ide_opened_file>
+
+❯ tbh i think we want to scrap the GA runs since they took too long and were
+  nto reasonable - can u give me steps/locs for plotting our training losses
+  and coco/image-ent net eval results for CLIP and sogCLR
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Here's the plan for CLIP and SogCLR only. One setup step comes first.
+
+  0. Set up the notebook environment
+
+  Your .venv has pandas but not matplotlib or ipykernel, so the notebook can't
+  run or plot yet. From clip-project/:
+
+  uv add --dev matplotlib ipykernel      # or: uv pip install matplotlib
+  ipykernel
+
+  Then select .venv as the kernel in VS Code. Also, initial_results.ipynb is 0
+  bytes. If VS Code won't open it, delete it and create a new notebook.
+
+  1. Paths (relative to plotting/)
+
+  OUT = '../csce689_iSogCLR/output'
+  RUNS = {
+      'CLIP':   f'{OUT}/smoke_clip_cc3m_g0.8_e30/coco_log.txt',
+      'SogCLR': f'{OUT}/smoke_sogclr_cc3m_g0.8_e30/coco_log.txt',
+  }
+  FINAL_EVAL = {   # final checkpoint, COCO val + ImageNet zero-shot
+      'CLIP':   f'{OUT}/eval_clip_checkpoint_30',
+      'SogCLR': f'{OUT}/eval_sogclr_checkpoint_30',   # or
+  eval_sogclr_checkpoint_best (epoch 28)
+  }
+
+  2. Load the per-epoch logs
+
+  Use the load_log function from my last message: skip the best epoch: line and
+  convert the string values to floats. Each run gives a DataFrame with 30 rows,
+  epoch = 0–29. The columns you need are:
+  - train_loss_ita: mean training loss over that epoch
+  - val_r_mean, val_txt_r_mean, val_img_r_mean
+  - val_txt_r1/5/10, val_img_r1/5/10
+
+  3. Plot 1: training loss vs epoch, in two separate panels
+
+  Use plt.subplots(1, 2), one panel per method, not one shared axis:
+  - CLIP falls from 3.14 to 0.04. It's a 128-way minibatch softmax (chance level
+    is log 128 ≈ 4.85).
+  - SogCLR goes from 0.017 to about −0.006. It's SogCLR's surrogate objective,
+    which is centered near 0 by design, so its absolute value doesn't mean
+    anything.
+
+  Put on one axis, SogCLR would be a flat line at 0 and the comparison would
+  mislead. Add a sentence to that effect in the caption.
+
+  4. Plot 2: COCO val retrieval vs epoch, on one axis
+
+  This is the main comparison plot. Plot val_r_mean for both methods. Optionally
+  add val_txt_r_mean (image→text) and val_img_r_mean (text→image) as dashed
+  lines in the same color. Points worth calling out:
+  - CLIP reaches 23.3 at epoch 2, drops back to about 21, then climbs slowly to
+    25.7.
+  - SogCLR is ahead at almost every epoch and ends at 27.6.
+
+  A third panel is optional: R@1, R@5 and R@10 at the final epoch for each
+  method as grouped bars.
+
+  5. Final results table: COCO plus ImageNet zero-shot
+
+  Load two files from each FINAL_EVAL folder:
+  - coco_log.txt: one JSON line with val_* keys, then best epoch: 0. Skip that
+    line; the "0" is just the eval loop's index.
+  - zeroshot_imagenet_log.txt: one JSON line with zeroshot_top1/3/5/10, in %
+    accuracy.
+
+  Merge them into a DataFrame with one row per model and show it as a table, or
+  as grouped bars. Expected values:
+
+  ┌────────┬───────────────┬────────────┬────────┬─────────┬───────┬────────┐
+  │        │     COCO      │ img_r_mean │ r_mean │   IN    │ top-5 │ top-10 │
+  │        │  txt_r_mean   │            │        │  top-1  │       │        │
+  ├────────┼───────────────┼────────────┼────────┼─────────┼───────┼────────┤
+  │ CLIP   │ 28.64         │ 22.82      │ 25.73  │ 21.15   │ 39.89 │ 47.86  │
+  ├────────┼───────────────┼────────────┼────────┼─────────┼───────┼────────┤
+  │ SogCLR │ 30.21         │ 24.93      │ 27.57  │ 24.16   │ 43.42 │ 51.04  │
+  └────────┴───────────────┴────────────┴────────┴─────────┴───────┴────────┘
+
+  6. Gaps you might want to fill
+
+  - ImageNet only has final-checkpoint numbers. Both baselines saved a
+    checkpoint every epoch (checkpoint_1.pth … checkpoint_30.pth), so you can
+    get an ImageNet zero-shot curve over epochs. Evaluating every 5th epoch for
+    both models is 12 eval jobs.
+  - There's no held-out loss. A comparable "test loss" would be the plain CLIP
+    loss computed on COCO val for each checkpoint. I'd do it in the same pass as
+    the ImageNet evals.
+
+  Both are evaluation infrastructure, not method code. Should I set up a job
+  that evaluates checkpoints 5, 10, …, 30 for CLIP and SogCLR, logging COCO val
+  loss and ImageNet zero-shot for each? It would write one
+  zeroshot_imagenet_log.txt and coco_log.txt per checkpoint, the same format as
+  above, so your notebook could read them with the same loader.
+
+❯ <ide_opened_file>The user opened the file
+  /scratch/user/tahaismail424/coursework/cs633/clip-project/csce689_iSogCLR/out
+  put/smoke_sogclr_cc3m_g0.8_e30/args.json in the IDE. This may or may not be
+  related to the current task.</ide_opened_file>
+
+❯ oh but you're saying we dont store the loss value per batch? so we cant get
+  training loss
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● No, the training loss is saved. There are two versions of it:
+
+  1. Per-epoch average: in coco_log.txt (the one I meant). train_loss_ita on
+  each line is the average loss over all 781 batches of that epoch, so you get
+  30 points per run. That's what I'd use for the main training-loss plot.
+
+  2. Per-batch values every 50 batches: in the slurm stdout logs. These aren't
+  written to coco_log.txt, but the logger prints the current batch's loss every
+  50 iterations. Those printouts are in the job output files at the root of
+  clip-project/:
+
+  ┌─────────────┬────────────────────────────────┬──────────────────────────┐
+  │     Run     │              File              │         Contents         │
+  ├─────────────┼────────────────────────────────┼──────────────────────────┤
+  │ CLIP (full  │                                │ 540 lines: 30 epochs ×   │
+  │ 30 epochs)  │ job_output_clip_clip.3257751   │ 18 points (batches 0,    │
+  │             │                                │ 50, …, 750, 780)         │
+  ├─────────────┼────────────────────────────────┼──────────────────────────┤
+  │ SogCLR      │                                │                          │
+  │ (full 30    │ job_output_clip_sogclr.3257750 │ 540 lines, same layout   │
+  │ epochs)     │                                │                          │
+  └─────────────┴────────────────────────────────┴──────────────────────────┘
+
+  The other job_output_clip_* files are earlier crashed or test attempts, so
+  ignore them.
+
+  Each line looks like this:
+  Train Epoch: [0]  [ 50/781]  eta: ...  lr: 0.000010  ...  loss_ita: 10.2985
+  ...
+  and you can parse it with a regex:
+  import re
+  pat = re.compile(r'Train Epoch: \[(\d+)\]\s+\[\s*(\d+)/(\d+)\].*?loss_ita:
+  ([-\d.]+)')
+  rows = [(int(e), int(i), int(n), float(l)) for e, i, n, l in
+  pat.findall(open(path).read())]
+  # x = epoch + i/n  (fractional epoch), y = loss
+
+  Each printed value is a single batch, so this curve is noisy. It's useful for
+  showing the shape inside each epoch, for example the drop during warmup at the
+  start of epoch 0. A good plot is the per-batch points as a thin, faint line,
+  with the per-epoch averages from coco_log.txt drawn on top as markers.
+
+  The same caveat applies to both versions: CLIP's and SogCLR's losses measure
+  different things, so put them in separate panels.
+
+❯ <ide_opened_file>The user opened the file /scratch/user/tahaismail424/coursew
+  ork/cs633/clip-project/plotting/initial_results.ipynb in the IDE. This may or
+  may not be related to the current task.</ide_opened_file>
+
+❯ are our runs not training b/c there are no free gpus?
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Yes. Both jobs are queued for A40s, and none are free:
+  - 2 A40 nodes are fully busy.
+  - 1 A40 node is drained (out of service).
+
+  Slurm's estimated start times:
+
+  ┌──────────────────┬──────────────────────────────────────────────────────┐
+  │       Job        │                   Estimated start                    │
+  ├──────────────────┼──────────────────────────────────────────────────────┤
+  │ 3273820 bank_r0  │ today 22:44                                          │
+  ├──────────────────┼──────────────────────────────────────────────────────┤
+  │ 3273821          │ tomorrow 06:08, waiting for the first one's node to  │
+  │ bank_r195        │ free up                                              │
+  └──────────────────┴──────────────────────────────────────────────────────┘
+
+  That's probably a pessimistic estimate, since it assumes every running job
+  uses its full time limit.
+
+  Other GPUs are idle right now: 6 A10s (24 GB) and 2–3 A30s (24 GB). The smoke
+  tests ran on an A30 and peaked at 9.5 GB, so both runs fit easily. An A30 is
+  somewhat slower than an A40, maybe around 1.3×, so each run might take about
+  3–6 hours instead of 2.5–5. They'd still finish well before the A40 jobs would
+  even start. The hardware change doesn't affect retrieval or zero-shot
+  results, only wall-clock time. That only matters if you compare timing
+  directly against the baselines, which ran on A40s.
+
+  My recommendation is to cancel both and resubmit them on A30s, which should
+  start immediately. If no A30s are free, an A10 works too. The output folders
+  and log names stay the same. Should I do that?
+
+❯ yeah lets cancel and start on A30s! going forward feel free to modify jobs
+  such that they run on accelerators that are available
+
+  Ran 2 shell commands, wrote 1 memory (ctrl+o to expand)
+
+● Background command "Wait for both full runs to finish" completed (exit code 0)
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I cancelled the A40 jobs and resubmitted both runs on A30s. Both started right
+  away, at 21:03, on node fc124.
+
+  ┌───────────────────┬────────────────────────┬───────────────────────┐
+  │        Job        │        Setting         │     Output folder     │
+  ├───────────────────┼────────────────────────┼───────────────────────┤
+  │ 3273900 bank_r0   │ refresh once per epoch │ output/bank_r0_e30/   │
+  ├───────────────────┼────────────────────────┼───────────────────────┤
+  │ 3273901 bank_r195 │ refresh 4× per epoch   │ output/bank_r195_e30/ │
+  └───────────────────┴────────────────────────┴───────────────────────┘
+
+  The settings and output folders are the same as before; the only change is the
+  A30 GPU. Slurm logs go to csce689_iSogCLR/job_output_bank_r0.3273900 and
+  job_output_bank_r195.3273901. I'd expect each to take roughly 3–6 hours.
+
+  I'll go with whatever GPU type is available for future jobs, and I've saved
+  that preference.
+
+  Your account balance went from about 7,960 to about 6,760 SUs in the last
+  hour, before these runs had used anything. If your group members are running
+  jobs on the same account, that's probably why. Keep it in mind when planning
+  more runs.
+
+  I'm watching both jobs and will report results when they finish.
+
+❯ how r the jobs progressing? have they completed any epochs? when can we
+  expect compeltion?
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Both jobs are running without errors, but the runs aren't learning anything
+  useful on validation. I'd stop them.
+
+  Progress (as of 21:40)
+
+  ┌───────────┬──────────────────┬───────────────────────────┬─────────────┐
+  │           │   Epochs done    │      Time per epoch       │ Estimated   │
+  │           │                  │                           │   finish    │
+  ├───────────┼──────────────────┼───────────────────────────┼─────────────┤
+  │           │                  │ ~5.8 min (3 min training  │             │
+  │ bank_r0   │ 5 / 30           │ + ~1.9 min refresh +      │ ~00:10      │
+  │           │                  │ eval)                     │             │
+  ├───────────┼──────────────────┼───────────────────────────┼─────────────┤
+  │ bank_r195 │ 2 / 30, partway  │ ~11.5 min (4 refreshes ≈  │ ~03:00      │
+  │           │ through epoch 3  │ 7.5 min)                  │             │
+  └───────────┴──────────────────┴───────────────────────────┴─────────────┘
+
+  The problem
+
+  ┌───────┬──────────┬──────────┬──────────────┬───────────┬──────────────┐
+  │ Epoch │ r0 train │ r0 val   │  r0 drift    │ r195 val  │ r195 drift   │
+  │       │   loss   │  r_mean  │ cosine (img) │  r_mean   │ cosine (img) │
+  ├───────┼──────────┼──────────┼──────────────┼───────────┼──────────────┤
+  │ 0     │ 6.93     │ 0.49     │ –            │ 0.25      │ 0.50, 0.10,  │
+  │       │          │          │              │           │ −0.26, 0.56  │
+  ├───────┼──────────┼──────────┼──────────────┼───────────┼──────────────┤
+  │ 1     │ 6.18     │ 0.36     │ 0.13         │ 0.18      │ 0.81, 0.03,  │
+  │       │          │          │              │           │ 0.03, 0.84   │
+  ├───────┼──────────┼──────────┼──────────────┼───────────┼──────────────┤
+  │ 2     │ 6.27     │ 0.40     │ 0.58         │           │              │
+  ├───────┼──────────┼──────────┼──────────────┼───────────┼──────────────┤
+  │ 3     │ 6.01     │ 0.26     │ 0.52         │           │              │
+  ├───────┼──────────┼──────────┼──────────────┼───────────┼──────────────┤
+  │ 4     │ 5.78     │ 0.24     │ 0.48         │           │              │
+  └───────┴──────────┴──────────┴──────────────┴───────────┴──────────────┘
+
+  The baseline CLIP was at 17.6 after one epoch. These runs are at 0.2–0.5,
+  which is close to random guessing, and getting worse. Meanwhile the training
+  loss keeps falling, from 6.9 to 5.8. So the model is getting better at the
+  training objective without getting better at matching images to captions. That
+  pattern usually means the loss has a shortcut the model can exploit.
+
+  The drift column points to what that shortcut is. A drift cosine of 0.03 (or
+  even negative) means each sample's embedding between two refreshes is
+  unrelated to its previous one. In r195 that happens within 195 steps, while
+  the learning rate is still warming up. The embedding space is being replaced
+  wholesale.
+
+  The likely cause: the model can tell fresh embeddings from stale ones
+
+  In the loss, each anchor's positive is always a fresh embedding (from this
+  batch), and almost all of its ~100k negatives are stale bank entries. If fresh
+  and stale embeddings sit in different regions of the space, the model can
+  score well by learning "pick the fresh one". That's easy, and it's unrelated
+  to image–text content. The loss then rewards moving embeddings away from
+  wherever the bank currently is, which is the runaway drift we see. Each
+  refresh catches the bank up, and the model moves away again.
+
+  Two things create the fresh/stale gap even before any weight changes:
+  1. Different model modes. The bank is built in model.eval(), while fresh
+     embeddings come from model.train(). For the image side that means ResNet
+     BatchNorm uses running statistics in one case and batch statistics in the
+     other; for the text side, DistilBERT dropout is off in one case and on in
+     the other. That gives the two sets a systematically different distribution.
+  2. Weight updates between refreshes. These widen the gap further, and the
+     shortcut gradient speeds that up.
+
+  This is exactly the failure MoCo was designed to fix. Its approach is to
+  compute the positive and all negatives with the same encoder, a slowly updated
+  momentum (EMA) copy of the model run without gradients. Only the query side
+  is fresh. Then nothing distinguishes the positive from the negatives except
+  actual content.
+
+  Fixes to consider (method code, so yours to implement)
+
+  1. MoCo-style keys (most principled). The image query is fresh with gradients.
+     The text positive and text negatives all come from the momentum encoder's
+     bank, including the positive, which is written to the bank before the loss
+     is computed. Do the same with modalities swapped.
+  2. Use the same mode everywhere. Compute both fresh and bank embeddings in the
+     same mode, either both train() or both eval() with BatchNorm frozen. This
+     is necessary but probably not enough on its own.
+  3. A diagnostic to confirm the shortcut. Log the anchor's mean similarity to
+     fresh in-batch negatives versus its mean similarity to stale bank
+     negatives. If the gap between those two keeps growing, the shortcut is
+     confirmed.
+
+  Should I cancel both jobs now? They're using about 2 GPU-hours of SUs per
+  hour, and at val ≈ 0.3 the results aren't worth keeping. I'm not cancelling
+  them until you say so.
+❯ ekkh fine yeah go for it - we will hv to think about how to implement MoCO
+  style later
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I cancelled both jobs after about 39 minutes each, so they used roughly 1.3
+  GPU-hours in total. Their partial logs are still in output/bank_r0_e30/ and
+  output/bank_r195_e30/. They're worth keeping for the report as evidence of the
+  fresh-vs-stale shortcut: training loss falls, val r_mean stays near chance,
+  and the drift cosine is near 0.
+
+  I've also noted the failure and the MoCo idea in my memory, so we can pick it
+  up later. When you get to it, the main design question is where the momentum
+  encoder's embeddings come from for the positive. That's what removes the
+  shortcut. Bring your design and I'll review it before anything gets submitted.
+
+  In the meantime, the CLIP and SogCLR plotting doesn't depend on any of this,
+  and all of those results are ready to use.
+
+● Background command "Wait for both A30 runs to finish" completed (exit code 0)
+
+● That notification is just the watcher stopping because I cancelled the jobs.
+  Nothing else is running now, and there's nothing new to report.
+
+❯ okay i think we will likley implement MoCO style bank... can u link me the
+  paper and expalin exactly hwo this works and where specifically we would have
+  to change our code to get this owrking and fix the problem sur talking about
+  w/ train and eval
+  ⎿  2 skills available
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Papers
+
+  - MoCo (the core idea): He et al., Momentum Contrast for Unsupervised Visual
+    Representation Learning, CVPR 2020. https://arxiv.org/abs/1911.05722
+  - ALBEF (the closest match to our setting): Li et al., Align before Fuse,
+    NeurIPS 2021. https://arxiv.org/abs/2107.07651. It applies MoCo-style
+    momentum encoders and feature queues to image–text contrastive learning.
+    Section 3.2 (image-text contrastive loss) is the part to read. This
+    codebase's vision_proj/text_proj/ita naming comes from ALBEF's code, so
+    their GitHub repo's _momentum_update is a direct reference.
+  - Wu et al. 2018 (the original memory bank, which is what v1 was):
+    https://arxiv.org/abs/1805.01978
+  - MoCo v2 (small improvements, optional): https://arxiv.org/abs/2003.04297
+
+  How MoCo works, and why it fixes our shortcut
+
+  There are two copies of the model:
+  - The query encoder, which is your normal model, trained by the optimizer.
+  - The key encoder (model_m), which is never trained by gradients. After each
+    step it moves slightly toward the query encoder: θ_m ← m·θ_m + (1−m)·θ, with
+    m ≈ 0.999. So it's a smooth, slowly moving average of the trained model.
+
+  Every entry in the bank, including each anchor's positive, is produced by the
+  key encoder. Each step:
+  1. Encode the batch with the query encoder, with gradients: i_q, t_q.
+  2. Without gradients: apply the EMA update to model_m, then encode the same
+     batch with it to get keys i_k, t_k.
+  3. Write the keys into the bank first: img_bank[rows] = i_k, txt_bank[rows] =
+     t_k.
+  4. Compute the loss against the bank: CE(i_q @ txt_bankᵀ/τ, rows) and CE(t_q @
+     img_bankᵀ/τ, rows).
+  5. Backward and optimizer step. Gradients flow only through the queries, which
+     is enough because the image query trains the image encoder and the text
+     query trains the text encoder.
+
+  Why this removes the shortcut: in v1 the positive was always fresh and the
+  negatives were always stale, so "is this one fresh?" identified the answer.
+  Now the positive and all ~100k negatives come from the same encoder, run the
+  same way, and written the same way. The only thing that separates the positive
+  from the negatives is its content. The bank also drifts slowly by design,
+  because the key encoder moves slowly; that's the problem the large drift was
+  showing in v1.
+
+  Fixing the train/eval mismatch
+
+  The rule is that every key, both the positive and the negatives, must be
+  produced by an identical process. Concretely:
+
+  1. Keep model_m in eval() mode always. No dropout, and BatchNorm uses running
+     statistics. That keeps keys consistent, and it also avoids MoCo's known "BN
+     leak". With batch statistics, a query and its positive key from the same
+     batch share batch-specific information the model can exploit. The query
+     encoder can stay in train() mode. It may differ systematically from the
+     keys, but it differs from the positive and the negatives equally, so it
+     doesn't create a shortcut.
+  2. Copy buffers in the EMA as well as parameters. BN's running_mean and
+     running_var are buffers, not parameters. Copy them from model to model_m
+     (or EMA them too), or the key encoder keeps the initial statistics.
+  3. Use the same image transform for every key. The step-3 write-backs come
+     from augmented images. If the initial bank fill uses the deterministic
+     transform, then in epoch 0 the positives are augmented and the negatives
+     aren't, which is another subtle shortcut. Build the initial bank with the
+     augmented training transform.
+  4. Drop the full refresh. MoCo never refreshes; old entries simply get
+     replaced. With the indexed bank, every row is rewritten once per epoch by
+     the write-backs anyway. The refresh was also where the deterministic
+     transform came in, so removing it removes that risk. You get back about 2
+     minutes per epoch too.
+
+  Where to change the code
+
+  Line numbers are from the current files.
+
+  1. Create model_m: in main(), right after the model is built (around
+  clip.py:759 (csce689_iSogCLR/bimodal_exps/clip.py#L759))
+  - [ ] import copy, then model_m = copy.deepcopy(model_without_ddp). Set every
+    parameter to requires_grad_(False) and call model_m.eval().
+  - [ ] Create it after the optimizer at clip.py:751
+    (csce689_iSogCLR/bimodal_exps/clip.py#L751). The optimizer only sees model's
+    parameters, so model_m can't accidentally be trained.
+  - [ ] Add a flag such as --moco (or reuse --memory-bank plus a new
+    --bank-momentum, default 0.999), next to clip.py:982
+    (csce689_iSogCLR/bimodal_exps/clip.py#L982).
+
+  2. EMA update helper (new small function)
+  - [ ] momentum_update(model, model_m, m). Under torch.no_grad(), for each pair
+    of parameters do p_m.mul_(m).add_(p.detach(), alpha=1-m). For buffers, use
+    b_m.copy_(b).
+
+  3. Loss: losses.py:727 (csce689_iSogCLR/bimodal_exps/models/losses.py#L727)
+  - [ ] Write a new moco_bank_clip_loss(img_q, txt_q, rows, img_bank, txt_bank,
+    τ), keeping the old one for comparison. It's simpler than v1: no index_copy
+    splice, since the positive is already in the bank. Cast queries to fp32 and
+    compute img_q @ txt_bank.T / τ and txt_q @ img_bank.T / τ, each with CE
+    target rows.
+
+  4. build_bank: clip.py:158 (csce689_iSogCLR/bimodal_exps/clip.py#L158)
+  - [ ] Call it with model_m instead of model.
+  - [ ] Remove the model.train() at the end. model_m must stay in eval mode, and
+    the function shouldn't change the mode of whatever model it's given.
+  - [ ] It's only called once, for the initial fill.
+
+  5. Refresh loader: in main() around clip.py:787
+  (csce689_iSogCLR/bimodal_exps/clip.py#L787)
+  - [ ] Use create_train_dataset('re', args, deterministic=False) so the initial
+    bank uses the augmented transform. Since rows are written by text_idx,
+    shuffled or unshuffled order doesn't matter.
+
+  6. bank_train_epoch: clip.py:179 (csce689_iSogCLR/bimodal_exps/clip.py#L179)
+  - [ ] Add model_m to the arguments.
+  - [ ] New order within each step:
+    a. query forward, under autocast;
+    b. with torch.no_grad(): EMA update, then compute the keys with model_m.
+       Autocast is fine here, but cast the keys .float() before writing them;
+    c. write the keys to the bank;
+    d. compute the loss;
+    e. backward and step.
+  - [ ] Delete the old write-back of the fresh query features
+    (img_bank[text_idx] = img_feat...). The bank should only ever contain
+    momentum keys.
+  - [ ] Remove both refresh blocks, or leave them in place but never trigger
+    them (--bank-refresh-steps -1).
+  - [ ] Add useful logging (averaged per epoch):
+    - mean of (i_q * t_k[positive]).sum(-1), the positive similarity;
+    - mean similarity of each query to a random sample of bank rows, as a
+      negative baseline;
+    - cos(i_q, i_k), the gap between the query and key encoders.
+
+    In a healthy run, the positive similarity rises relative to the negatives
+    and the query–key cosine stays high (around 0.9 or more).
+
+  7. Call site: clip.py:838 (csce689_iSogCLR/bimodal_exps/clip.py#L838)
+  - [ ] Pass model_m through.
+
+  8. Checkpoints: clip.py:926 (csce689_iSogCLR/bimodal_exps/clip.py#L926) and
+  939 (csce689_iSogCLR/bimodal_exps/clip.py#L939) (optional)
+  - [ ] Add 'model_m': model_m.state_dict() if you want to resume runs.
+    Evaluation uses the query encoder (model), same as MoCo and ALBEF, so
+    nothing changes there.
+
+  Hyperparameters
+
+  - Momentum m = 0.999. That gives a time constant of about 1,000 steps, a bit
+    over one epoch. It's about the same as each bank row's maximum age (781
+    steps), so the oldest and newest keys aren't too far apart. ALBEF uses 0.995
+    with a queue that turns over every ~110 steps; ours turns over much more
+    slowly, so the larger m makes sense.
+  - τ = 0.01 matches the baselines. MoCo and ALBEF use about 0.07. If training
+    looks unstable with 100k negatives, τ is the first thing I'd change.
+  - Bank size: v1 had one row per sample (100k). MoCo's queue is 65k. A smaller
+    bank means fresher keys, and is an easy ablation later.
+
+  Test before a full run
+
+  Run a 5%-data, 2-epoch smoke test. Check that val r_mean rises within the
+  first epoch, the way the baseline did (it reached 17.6 after epoch 0 on full
+  data). If it sits near 0.3 like v1, something is still leaking.
+
+  As before, the implementation is yours. Send it over once it's written and
+  I'll review it and set up the smoke test.
